@@ -1,0 +1,5 @@
+Scenario,Rule,Active Regions,Region Count,Tier,Cost ($/month),Latency (ms),Worst Region RTT (ms)
+Scenario 1: AI Inference Demand Surge,Latency priority,"US East, London, Singapore, Tokyo",4,standard-2,179.76,26.81,68.1
+Scenario 2: Budget Cut,Cost priority,"London, Tokyo",2,standard-2,97.64,64.49,114.5
+Scenario 3: Normal Operations,Balanced (marginal value),"US East, London, Singapore",3,standard-2,138.7,40.43,70.0
+Scenario 4: Enterprise Contract SLA,Cost priority,"US East, London, Singapore",3,standard-2,138.7,40.43,70.0
