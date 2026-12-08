@@ -91,33 +91,58 @@ The decision agent takes the Pareto frontier from Phase 1 and applies:
 2. Heuristic decision logic based on current business context
 3. Transparent explanations of recommendations
 
+The agent works in three stages: Phase 1 finds the 5 Pareto optimal plans, the constraint filter rebuilds the frontier from the plans that pass every constraint (3 plans), and the `DecisionAgent` class picks one plan for a business scenario and writes an executive brief.
+
+### Modeling Assumptions
+All costs and response times are modeled values, not measurements.
+
+- **Workload geography:** Demand comes equally (20% each) from US East, US West, London, Singapore and Tokyo, because the Alibaba trace has no user locations. Each client region uses its nearest active region, based on the median RIPE Atlas round trip between anchors.
+- **Response time:** The demand-weighted Alibaba RPC time plus the average routed network round trip.
+- **Cost model:** Cloudflare's published container prices (customer rates, not internal costs) for 30 days of continuous running. Memory and disk are paid for in each active region, and CPU at the mean usage. Free allowances, network traffic, request charges and daily load changes are not included.
+- **Budget:** The \$200 cap assumes the workload brings in about \$800 per month.
+- **Data residency:** Modeled. The check requires London to be active and London users to be routed to London. It assumes European traffic and data can be pinned to London, and it does not prove GDPR compliance, so a legal review is needed.
+
 ### Business Constraints
 | Constraint | Rule | Source |
 |---|---|---|
 | Budget | Monthly cost \$200 or less | Cloudflare's long-term gross margin target of about 75% to 77%, with an assumed \$800 of monthly revenue |
 | Worst-region latency | Every client region within 150 ms round trip | ITU-T G.114 |
-| Data residency | London must be an active region | GDPR Chapter V and Cloudflare's Data Localization Suite |
+| Data residency (modeled) | London is active and serves London users | GDPR Chapter V and Cloudflare's Data Localization Suite |
+
+![Constraint filtering](images/feasible_region.png)
+
+### Agent Decision Rules
+1. **Scenario limits:** If the scenario sets its own budget cap or response time limit, the agent removes the plans that break it. If no plan is left, it keeps the closest plan and labels it **EXCEPTION - REQUIRES APPROVAL**, so a plan that breaks a limit is never shown as a normal recommendation.
+2. **Customer pressure:** If competitive pressure or urgency is high and cost is not the stated priority, the agent picks the fastest plan.
+3. **Stated priority:** `cost` picks the cheapest plan, `latency` the fastest, `equity` the plan with the closest normalized scores, and `balanced` the lowest 50/50 score. If a value per millisecond is given, `balanced` adds regions while each one costs less per ms saved than that value.
+4. **Fallback:** An unknown or missing priority uses `balanced`. Ties go to the lower cost, then the lower latency.
 
 ### Key Findings
 - Applied 3 business constraints
 - 2 of 5 Pareto optimal solutions were feasible, and rebuilding the frontier under the constraints added London and Tokyo, which gives the agent 3 options
-- Agent successfully adapted recommendations across 4 different scenarios, picking 3 different plans
-- Final recommendation: run standard-2 containers in US East, London and Singapore for \$138.70 per month and 40.43 ms, using 69% of the budget with the slowest client region at 70.0 ms
+- Agent successfully adapted recommendations across 4 different scenarios, picking 3 different plans, all within their limits
+- Final recommendation: run standard-2 containers in US East, London and Singapore for a modeled \$138.70 per month and 40.43 ms, using 69% of the budget with the slowest client region at 70.0 ms
 
-| Scenario | Agent choice | Cost | Latency |
-|---|---|---|---|
-| AI Inference Demand Surge | US East, London, Singapore, Tokyo | \$179.76 | 26.81 ms |
-| Budget Cut | London, Tokyo | \$97.64 | 64.49 ms |
-| Normal Operations | US East, London, Singapore | \$138.70 | 40.43 ms |
-| Enterprise Contract SLA | US East, London, Singapore | \$138.70 | 40.43 ms |
+| Scenario | Agent choice | Modeled cost | Modeled latency | Status |
+|---|---|---|---|---|
+| AI Inference Demand Surge | US East, London, Singapore, Tokyo | \$179.76 | 26.81 ms | Within limits |
+| Budget Cut (\$150 cap) | London, Tokyo | \$97.64 | 64.49 ms | Within limits |
+| Normal Operations (\$2.00 per ms) | US East, London, Singapore | \$138.70 | 40.43 ms | Within limits |
+| Enterprise Contract SLA (45 ms) | US East, London, Singapore | \$138.70 | 40.43 ms | Within limits |
+| Edge case: \$50 budget cap | London, Tokyo | \$97.64 | 64.49 ms | **Exception - requires approval** |
 
 ![Agent decision process](images/agent_decision_process.png)
 
 ### Agent Features
 - **Input**: Business scenario (priority, urgency, competitive pressure, and optional budget cap, response time limit or value per millisecond)
-- **Output**: Specific decision recommendation with rationale, runner-up and warnings
-- **Explainability**: Plain-language executive brief covering action, outcomes, reasoning, alternatives, tradeoffs and risks, plus a what-if analysis
+- **Output**: Specific decision recommendation with rationale, runner-up, warnings and an approval status
+- **Explainability**: Plain-language executive brief covering status, action, modeled outcomes, reasoning, alternatives, tradeoffs, risks and next steps, plus a what-if analysis
 - **Testability**: Demonstrated across multiple realistic scenarios and edge cases (unknown priority, a limit no plan can meet, an empty feasible set)
+
+### Final Recommendation
+![Final recommendation summary](images/final_recommendation_summary.png)
+
+The full executive brief is in [FINAL_RECOMMENDATION.txt](FINAL_RECOMMENDATION.txt). It uses the "Balanced growth with margin discipline and modeled EU data residency" scenario.
 
 ### Running the Agent
 1. Complete Phase 1 first (optimization engine)
@@ -125,10 +150,22 @@ The decision agent takes the Pareto frontier from Phase 1 and applies:
 3. Customize scenarios in Part 2.4 to test different business conditions
 4. Review final recommendation in Part 2.6 and in `FINAL_RECOMMENDATION.txt`
 
-### Phase 1 Improvements
-- Clarified the run order, so the optimization engine runs from the processed data in `data/` without a new download
-- Corrected the access dates and the RIPE Atlas variables in `data/DATA_SOURCE.md`
-- Reused the Phase 1 Pareto function, color palette and chart style in Phase 2, so every chart reads the same way
+### Limitations
+- Assumes constraints remain stable over time
+- Heuristic rules are hand-crafted, not learned from data
+- Data residency is modeled from London's presence and routing, not checked against legal requirements
+- Equal regional demand and anchor-to-anchor latency stand in for real user locations and measurements
+- Requires human oversight for final implementation decisions
+
+### Instructor Feedback Integration
+| Feedback | Change |
+|---|---|
+| Phase 1: make workload-geography and cost-model assumptions explicit | Added a "Modeling Assumptions" section to the notebook and this README, labeled values as modeled, and listed the assumptions in every executive brief |
+| Phase 2: update the README to cover the completed decision agent | Added the assumptions, decision rules, scenario status, final recommendation and limitations above |
+| Phase 2: treat London's presence as a modeled residency assumption | Renamed the constraint to modeled data residency, added a routing check, and added a legal review step to the brief |
+| Phase 2: label recommendations that exceed a scenario limit | The agent now returns an approval status, and any plan that breaks a scenario limit is labeled "EXCEPTION - REQUIRES APPROVAL" in the explanation, the brief and the what-if table |
+
+Earlier fixes: clarified the run order, corrected the access dates and RIPE Atlas variables in `data/DATA_SOURCE.md`, and reused the Phase 1 Pareto function, colors and chart style in Phase 2.
 
 ### Next Steps
 - Record executive presentation video (Unit 14)
