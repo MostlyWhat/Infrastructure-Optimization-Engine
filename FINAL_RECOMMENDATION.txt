@@ -2,6 +2,8 @@
 EXECUTIVE DECISION BRIEF
 ======================================================================
 
+STATUS: Within all business and scenario limits
+
 SITUATION:
   Cloudflare is growing its AI and developer compute products, which compete with hyperscalers on speed close to users. At the same time, it reports gross margin every quarter, and European customers require in-region processing. Speed matters, but cost discipline and compliance do too.
 
